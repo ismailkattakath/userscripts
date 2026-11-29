@@ -13,33 +13,57 @@ const { chromium } = require('playwright-core');
 const STATE = process.env.HARNESS_STATE;
 const [probeFile, modeArg = 'both', url = 'https://github.com/NixOS/nixpkgs/pulls'] = process.argv.slice(2);
 
-const server = await chromium.launchServer({ headless: true });
-if (!server.process().spawnargs.some((a) => a.startsWith('--headless'))) {
-  await server.close();
-  throw new Error('refusing: browser is not headless');
-}
-const browser = await chromium.connect(server.wsEndpoint());
+// PROFILE=<name> runs on a saved, signed-in profile under $HARNESS_STATE/profiles/<name>
+// (made once by a manual sign-in; see CLAUDE.md "Fast loop"). A persistent context
+// exposes no process handle, so headlessness is checked from the process table: any
+// Chrome for Testing on that user-data-dir without --headless is refused.
+const PROFILE = process.env.PROFILE ? path.join(STATE, 'profiles', process.env.PROFILE) : null;
 const probe = (await import(path.resolve(probeFile))).default;
 const out = {};
-try {
-  for (const mode of modeArg === 'both' ? ['stock', 'script'] : [modeArg]) {
-    const ctx = await browser.newContext({
-      viewport: { width: 1400, height: Number(process.env.VH || 900) },
-      colorScheme: process.env.SCHEME || 'dark',
-    });
-    const inject = path.join(STATE, 'inject.js');
-    if (mode === 'script') await ctx.addInitScript({ path: inject });
-    const page = await ctx.newPage();
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
-    await page.goto(url, { waitUntil: 'load' });
-    out[mode] = await probe({ page, mode, h: helpers(page), inject, shots: path.join(STATE, 'shots') });
-    if (errors.length) out[`${mode}:errors`] = errors;
-    await ctx.close();
+const viewport = { width: 1400, height: Number(process.env.VH || 900) };
+const colorScheme = process.env.SCHEME || 'dark';
+const runMode = async (ctx, mode) => {
+  const inject = path.join(STATE, 'inject.js');
+  if (mode === 'script') await ctx.addInitScript({ path: inject });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
+  await page.goto(url, { waitUntil: 'load' });
+  out[mode] = await probe({ page, mode, h: helpers(page), inject, shots: path.join(STATE, 'shots') });
+  if (errors.length) out[`${mode}:errors`] = errors;
+};
+const modes = modeArg === 'both' ? ['stock', 'script'] : [modeArg];
+if (PROFILE) {
+  const { execFileSync } = await import('node:child_process');
+  for (const mode of modes) {
+    const ctx = await chromium.launchPersistentContext(PROFILE, { headless: true, viewport, colorScheme });
+    try {
+      const windowed = execFileSync('ps', ['-axo', 'command'], { encoding: 'utf8' })
+        .split('\n')
+        .filter((l) => l.includes('Google Chrome for Testing --') && l.includes(PROFILE) && !l.includes('--type=') && !l.includes('--headless'));
+      if (windowed.length) throw new Error('refusing: browser on this profile is not headless');
+      await runMode(ctx, mode);
+    } finally {
+      await ctx.close();
+    }
   }
-} finally {
-  await browser.close();
-  await server.close();
+} else {
+  const server = await chromium.launchServer({ headless: true });
+  if (!server.process().spawnargs.some((a) => a.startsWith('--headless'))) {
+    await server.close();
+    throw new Error('refusing: browser is not headless');
+  }
+  const browser = await chromium.connect(server.wsEndpoint());
+  try {
+    for (const mode of modes) {
+      const ctx = await browser.newContext({ viewport, colorScheme });
+      await runMode(ctx, mode);
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
 }
 console.log(JSON.stringify(out, null, 1));
 
