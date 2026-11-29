@@ -237,9 +237,25 @@ Probes are small ES modules under `probes/<script>/`, run `stock`, `script` or `
 - **Never a windowed browser.** A headed browser takes the operator's focus on every page; one
   did (2026-11-26) when another browser tool fell back to launching its own window. Check:
   `ps -axo command | grep 'Google Chrome for Testing --' | grep -v grep | grep -vc -- --headless`
-  must print `0`.
-- **Logged out, on a public repo.** `NixOS/nixpkgs/pulls` serves hovercards and the
-  `/pull/N/checks` JSON route signed out, so no credential ever enters the harness.
+  must print `0`. Headless runs use a different binary, `chrome-headless-shell`, so this count
+  only ever sees windows; a non-zero count can be another session's tool (2026-11-29: the
+  `playwright` MCP's `--extension` fallback), so read the parent PID before blaming the harness.
+  The **one exception** is `--sign-in` below, and only on the operator's say-so.
+- **Logged out by default, on a public repo.** `NixOS/nixpkgs/pulls` serves hovercards and the
+  `/pull/N/checks` JSON route signed out, so the default run carries no credential.
+- **`PROFILE=<name>` for a page that needs a sign-in** (Photos is the case). It runs headless on
+  a saved profile at `$XDG_STATE_HOME/userscripts-harness/profiles/<name>`, mode 700, outside
+  the repo. Make it once with `nix run .#harness -- --sign-in <name> <url>`. That opens the one
+  windowed Chrome for Testing: he signs in, then quits it with Cmd-Q. The runner refuses a profile that is
+  still open, and it refuses unless every process on the profile carries `--headless`. Checked
+  with a decoy process and a mutation test (2026-11-29). The profile holds live session cookies,
+  so treat it like a credential, and never copy it or commit it.
+  Whether a signed-in Photos grid then renders headless is **not yet measured**.
+- **Not for Cloudflare sites.** civitai serves headless Chrome a "Just a moment…" challenge,
+  stock and scripted alike, and a profile does not change that (bypassing bot detection is
+  off-limits). `probes/civitai-declutter/smoke.mjs` is the canary that says when it does change.
+  Until then that script's fast loop is Claude in Chrome with the working file served from
+  `127.0.0.1` and evaluated in the page, the installed copy toggled off.
 - **Real pointer paths.** `h.glide()` moves the mouse at ~60 samples a second, which is what
   catches timing bugs (a card closing 100ms after the pointer leaves) that a teleporting
   hover cannot.

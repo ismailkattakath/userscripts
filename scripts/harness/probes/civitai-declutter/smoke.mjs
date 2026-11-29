@@ -1,4 +1,9 @@
-// Does the page load signed out, what does the script mark, and how does it look? Stock vs script.
+// A CANARY, signed out: does civitai serve headless Chrome the page, or Cloudflare's
+// challenge? Measured 2026-11-26 and 2026-11-29: `challenge: true`, stock and script alike
+// ("Just a moment...", 0 images), so this script's fast loop is Claude in Chrome, not the
+// harness (CLAUDE.md "Fast loop"). When this flips to false, the harness works here again.
+// A PROFILE does not get around the challenge, and bypassing bot detection is off-limits.
+// Run: USERSCRIPT=civitai-declutter.user.js nix run .#harness -- smoke both https://civitai.com/images
 export default async ({ page, mode, shots }) => {
   await page.waitForTimeout(6000);
   const info = await page.evaluate(() => ({

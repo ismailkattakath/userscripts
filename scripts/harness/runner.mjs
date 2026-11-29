@@ -14,10 +14,23 @@ const STATE = process.env.HARNESS_STATE;
 const [probeFile, modeArg = 'both', url = 'https://github.com/NixOS/nixpkgs/pulls'] = process.argv.slice(2);
 
 // PROFILE=<name> runs on a saved, signed-in profile under $HARNESS_STATE/profiles/<name>
-// (made once by a manual sign-in; see CLAUDE.md "Fast loop"). A persistent context
-// exposes no process handle, so headlessness is checked from the process table: any
-// Chrome for Testing on that user-data-dir without --headless is refused.
+// (made once by `run.sh --sign-in`; see CLAUDE.md "Fast loop"). A persistent context
+// exposes no process handle, so headlessness is checked from the process table, keyed
+// on the exact --user-data-dir. Headless runs use a different binary,
+// chrome-headless-shell, not "Google Chrome for Testing" (measured 2026-11-29), so a
+// check keyed on that name could never see its own browser. This one is keyed on the
+// profile path instead:
+//   before launch: any process already on the profile (the sign-in window left open)
+//     is refused by name, rather than as Chrome's opaque profile-lock error;
+//   after launch: every top-level process on the profile must carry --headless.
 const PROFILE = process.env.PROFILE ? path.join(STATE, 'profiles', process.env.PROFILE) : null;
+const onProfile = async () => {
+  const { execFileSync } = await import('node:child_process');
+  const flag = `--user-data-dir=${PROFILE}`;
+  return execFileSync('ps', ['-axo', 'command'], { encoding: 'utf8' })
+    .split('\n')
+    .filter((l) => (l.includes(`${flag} `) || l.endsWith(flag)) && !l.includes('--type='));
+};
 const probe = (await import(path.resolve(probeFile))).default;
 const out = {};
 const viewport = { width: 1400, height: Number(process.env.VH || 900) };
@@ -34,14 +47,16 @@ const runMode = async (ctx, mode) => {
 };
 const modes = modeArg === 'both' ? ['stock', 'script'] : [modeArg];
 if (PROFILE) {
-  const { execFileSync } = await import('node:child_process');
   for (const mode of modes) {
+    const busy = await onProfile();
+    if (busy.length) {
+      throw new Error(`refusing: profile ${process.env.PROFILE} is already open (quit the sign-in window first): ${busy[0].slice(0, 160)}`);
+    }
     const ctx = await chromium.launchPersistentContext(PROFILE, { headless: true, viewport, colorScheme });
     try {
-      const windowed = execFileSync('ps', ['-axo', 'command'], { encoding: 'utf8' })
-        .split('\n')
-        .filter((l) => l.includes('Google Chrome for Testing --') && l.includes(PROFILE) && !l.includes('--type=') && !l.includes('--headless'));
-      if (windowed.length) throw new Error('refusing: browser on this profile is not headless');
+      const mine = await onProfile();
+      if (!mine.length) throw new Error('refusing: cannot find the launched browser on this profile to check it is headless');
+      if (mine.some((l) => !l.includes('--headless'))) throw new Error('refusing: browser on this profile is not headless');
       await runMode(ctx, mode);
     } finally {
       await ctx.close();
