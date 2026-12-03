@@ -67,3 +67,4 @@ trap that has bitten this project more than once.
 ## Licence
 
 MIT — see [`LICENSE`](LICENSE). Contributions are accepted under the same terms.
+
