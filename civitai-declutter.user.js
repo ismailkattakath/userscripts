@@ -3,7 +3,7 @@
 // @namespace    kattakath.com
 // @author       Ismail Kattakath
 // @license      MIT
-// @version      2.1.1
+// @version      2.1.2
 // @description  Strips Civitai's image and video feeds to media plus one icon-only top bar, and keeps every other page usable: model, article and challenge cards stay stock and open their own page, a model page keeps Download and Details in a slim sidebar, and the header autohides. Image cards open a fullscreen viewer (arrows, Enter to open, i for the prompt). Surfaces are darkened; ads, footer and announcements go.
 // @homepageURL  https://github.com/ismailkattakath/userscripts
 // @supportURL   https://github.com/ismailkattakath/userscripts/issues
@@ -63,8 +63,7 @@
 // tiles (rule 12b turned their grids into one column per card); collections
 // overlapped by 43px. So <html> now carries data-nix-civitai-route, set from
 // location.pathname at entry and on every navigation:
-//   media    /images, /videos   media-only cards (rule 6), 8px grid (rule 12),
-//                               width fit (rule 14)
+//   media    /images, /videos   media-only cards (rule 6), 8px grid (rule 12)
 //   models   /models, /3d-models   cards and geometry stay stock (no width fit
 //                               since 2026-11-26 — see the rejected zoom)
 //   model    /models/<id>       rule 7, plus the slim sidebar
@@ -177,7 +176,7 @@
        Next.js CSS-module hash ("-Hp08W-") that WILL churn on Civitai's next
        build, so the shipped selector is the substring that survives that:
        "FeedFilters-module" is the component's source name, stable the same
-       way "MasonryContainer-module" is stable in rule 14 below — that pairing
+       way "MasonryContainer-module" was in the removed rule 14 — that pairing
        is the precedent for using [class*=] instead of the exact class here.
        Measured 2026-09-06: matches exactly ONE node on /images, /models and
        /videos (present on all three — Civitai reuses this bar for every feed,
@@ -490,8 +489,8 @@
     /* 12. Grid spacing — one number everywhere, half of Civitai's. Measured
        2026-09-07 on /videos, from rendered rects rather than class names: the
        site is ALREADY uniform at 16 CSS px — column gap, the gap between cards
-       down a column, and the container's left/right padding all 16 (they render
-       as 18 because rule 14's zoom scales them). So "half" is 8, and 8 is also
+       down a column, and the container's left/right padding all 16 (they rendered
+       as 18 while the since-removed rule 14 zoomed them). So "half" is 8, and 8 is
        what the left and right edges get, so the inset matches the gap exactly.
 
        Three different mechanisms produce that one number, which is why this
@@ -553,7 +552,7 @@
        same kind of inline grid under the same masonry, and it turned search's
        grid into 982 columns of 0px (0 of 982 results visible) and crucibles
        into one row of 140px tiles (measured 2026-10-31). /models cards are
-       stock again in 2.0.0, so the stock 16px gutter and (then) rule 14's zoom
+       stock again in 2.0.0, so the stock 16px gutter and (until 2.1.1) rule 14's zoom
        fill the width. The original note follows for the record.
 
        /models does not lay its feed out like rule 12's. It ships a spacer
@@ -579,7 +578,7 @@
        card's footer, which rule 6 hides — so ~46px of empty reserved space plus
        its own 16px falls between rows, and no element spans it to be shrunk.
        CORRECTION 2026-11-26: the ~62px was never the footer. The virtualiser
-       measures rendered row heights, and rule 14's zoom inflated them (see
+       measures rendered row heights, and the removed rule 14's zoom inflated them (see
        "Rejected: the width-fit zoom"); unzoomed, the gap is the site's own 16.
        Taking the layout over does fix it: give the spacer "height: auto" and
        return the bands to normal flow with a margin, and every gap and margin

@@ -25,6 +25,13 @@ Entries are grouped by script. Within a release, use the
 
 ## civitai-declutter
 
+### [2.1.2] - 2026-12-04
+
+#### Changed
+
+- Comments only: the five places that still described rule 14 (the width-fit
+  zoom, removed in 2.1.1) as live now say it was removed. No behaviour change.
+
 ### [2.1.1] - 2026-11-26
 
 #### Fixed
