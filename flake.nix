@@ -565,6 +565,8 @@
         # Userscripts are read in a diff and in Greasy Fork's code viewer, neither of
         # which wraps: keep lines short (the hard cap, 500 characters, is CI's gate).
         editorconfig.settings."*.user.js".max_line_length = 100;
+        # .claude/settings.json: no AI attribution on commits or PRs (fleet audit A1).
+        claude.enable = true;
         # .github/dependabot.yml comes from repo-kit's one generator: the fleet's
         # github-actions entry (weekly, one group, 7-day cooldown) plus npm. Both keep
         # a prefix because this repo's subjects are `<area>: …` (ci:, deps:, docs:).
