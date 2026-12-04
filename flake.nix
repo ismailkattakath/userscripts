@@ -10,16 +10,10 @@
 # .user.js into extension storage verbatim, and a build step would change what a
 # reviewer reads relative to what a user executes. What this flake pins is the
 # MAINTENANCE side: the linters that decide whether a script is publishable and the
-# Node that runs them. Two things were demonstrably drifting before it existed:
-#
-#   1. `npm ci` resolved ESLint from the registry at whatever moment CI ran, while
-#      the local shell had no `eslint` on PATH at all (measured 2026-09-28:
-#      `command -v eslint` found nothing). The documented gate `npm run lint`
-#      could not be run locally without a network install.
-#   2. CI pinned `node-version: 20`. Node 20 reached end of life on 2026-04-30 and
-#      is REMOVED from nixpkgs — evaluating `nodejs_20` now throws. The gate was
-#      running on an unsupported runtime. This flake pins Node 22 (Active LTS),
-#      which also satisfies eslint 10.10's own `^20.19 || ^22.13 || >=24`.
+# Node that runs them, so the gate runs locally and offline on a supported runtime
+# (before it, the local shell had no eslint and CI ran end-of-life Node 20).
+# Node 22 (Active LTS): `nodejs_20` throws in nixpkgs, and eslint 10.10 needs
+# `^20.19 || ^22.13 || >=24`. CI moved to Node 22 in cadb218.
 #
 # WHY ESLINT COMES FROM package-lock.json AND NOT FROM nixpkgs.
 # eslint.config.mjs imports `eslint-plugin-userscripts`, which validates the
