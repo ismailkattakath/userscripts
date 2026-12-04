@@ -178,11 +178,13 @@
           mk =
             {
               name,
+              description,
               deps ? [ ],
               text,
             }:
             pkgs.writeShellApplication {
               inherit name;
+              meta.description = description;
               runtimeInputs = [ pkgs.coreutils ] ++ deps;
               text = prelude + text;
             };
@@ -192,6 +194,7 @@
 
           lint = mk {
             name = "lint";
+            description = "ESLint over the tree, pinned from package-lock.json";
             deps = [ nodejs ];
             text = ''
               cd "$PRJ"
@@ -202,6 +205,7 @@
 
           lint-fix = mk {
             name = "lint-fix";
+            description = "ESLint --fix, including the enforced metadata alignment";
             deps = [ nodejs ];
             text = ''
               # The metadata block has an ENFORCED alignment
@@ -216,6 +220,7 @@
 
           meta = mk {
             name = "meta";
+            description = "Greasy Fork publish-readiness lint of the metadata blocks";
             deps = [ nodejs ];
             text = ''
               cd "$PRJ"
@@ -225,6 +230,7 @@
 
           parse = mk {
             name = "parse";
+            description = "node --check every .user.js";
             deps = [ nodejs ];
             text = ''
               # Independent of ESLint on purpose: a userscript is copied verbatim
@@ -245,6 +251,7 @@
 
           versions = mk {
             name = "versions";
+            description = "@version monotonicity against a ref (default origin/main)";
             deps = [
               nodejs
               pkgs.git
@@ -260,6 +267,7 @@
 
           gates = mk {
             name = "gates";
+            description = "The CI gates in order: eslint, meta, parse";
             deps = [ nodejs ];
             text = ''
               # Everything the branch ruleset requires, in the order that fails
@@ -276,6 +284,7 @@
 
           bump = mk {
             name = "bump";
+            description = "Bump a script's @version, refusing burned numbers";
             deps = [
               nodejs
               pkgs.gnused
@@ -333,6 +342,7 @@
 
           listing = mk {
             name = "listing";
+            description = "Assert every script has a Greasy Fork listing, or print one";
             text = ''
               # Greasy Fork requires a script to be properly described, and the
               # listing body is pasted into a form by hand — so it lives in git and
@@ -362,6 +372,7 @@
 
           preflight = mk {
             name = "preflight";
+            description = "The whole ship checklist against a ref";
             deps = [
               nodejs
               pkgs.git
@@ -421,6 +432,7 @@
 
           new-script = mk {
             name = "new-script";
+            description = "Scaffold a gate-passing script and its listing";
             deps = [ nodejs ];
             text = ''
               # Scaffolds a metadata block that already passes both gates, so the
@@ -474,6 +486,7 @@
 
           sync-deps = mk {
             name = "sync-deps";
+            description = "Replace node_modules/ with the flake-pinned tree";
             text = ''
               # Replaces a real node_modules/ (whatever npm last resolved) with the
               # tree this flake pins from package-lock.json. Destructive by request
@@ -491,6 +504,7 @@
           # every command here) does not pull a browser into CI's closure.
           harness = mk {
             name = "harness";
+            description = "Headless Chrome for Testing probe with the script injected at document-start";
             deps = [
               nodejs
               pkgs.git
@@ -503,6 +517,7 @@
 
           toolkit = mk {
             name = "toolkit";
+            description = "List every command";
             text = ''
               cat <<'EOF'
               userscripts toolkit — nix run .#<command>
@@ -591,6 +606,7 @@
           apps = lib.mapAttrs (name: drv: {
             type = "app";
             program = "${drv}/bin/${name}";
+            meta.description = drv.meta.description;
           }) cmds;
 
           repoKit = {
