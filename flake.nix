@@ -51,18 +51,6 @@
     let
       inherit (inputs.nixpkgs) lib;
 
-      # `x86_64-darwin` is DELIBERATELY ABSENT. nixpkgs-unstable THROWS on that platform
-      # since the 26.11 cycle, and because every output is a genAttrs fold over this list the throw happens on
-      # EVALUATION — so listing it took down the WHOLE flake, not one platform, and
-      # `--no-build` did not avoid it. Measured 2026-10-02. Upstream directs x86_64 Macs to
-      # the `nixpkgs-26.05-darwin` branch instead:
-      #   https://nixos.org/manual/nixpkgs/unstable/release-notes#x86_64-darwin-26.11
-      systems = [
-        "aarch64-darwin"
-        "aarch64-linux"
-        "x86_64-linux"
-      ];
-
       owner = "ismailkattakath";
       repo = "userscripts";
       homepage = "https://github.com/${owner}/${repo}";
@@ -548,8 +536,9 @@
         };
     in
     flake-parts.lib.mkFlake { inherit inputs; } {
+      # systems: the kit's list (repo-kit lib/systems.nix). It has no x86_64-darwin, which
+      # nixpkgs-unstable throws on at evaluation since the 26.11 cycle (measured 2026-10-02).
       imports = [ repo-kit.flakeModules.default ];
-      inherit systems;
 
       repoKit = {
         name = "userscripts";
