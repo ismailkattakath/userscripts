@@ -132,7 +132,7 @@
 
           nodeModules = pkgs.importNpmLock.buildNodeModules {
             inherit nodejs;
-            npmRoot = npmRoot;
+            inherit npmRoot;
           };
 
           burnedFile = pkgs.writeText "burned-versions.tsv" burnedTsv;
@@ -593,7 +593,7 @@
           nodejs = pkgs.nodejs_22;
           nodeModules = pkgs.importNpmLock.buildNodeModules {
             inherit nodejs;
-            npmRoot = npmRoot;
+            inherit npmRoot;
           };
         in
         {
