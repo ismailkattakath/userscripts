@@ -509,39 +509,89 @@
             '';
           };
 
-          toolkit = mk {
-            name = "toolkit";
-            description = "List every command";
-            text = ''
-              cat <<'EOF'
-              userscripts toolkit — nix run .#<command>
-
-                GATES (what the branch ruleset requires)
-                  gates            eslint + meta + parse, in that order
-                  lint [paths]     ESLint over the tree (pinned from package-lock.json)
-                  lint-fix         ESLint --fix; run it before pushing, the header alignment is enforced
-                  meta [files]     Greasy Fork publish-readiness lint
-                  parse            node --check every .user.js
-                  versions [ref]   @version monotonicity against a ref (default origin/main)
-
-                RELEASE
-                  bump <script> [major|minor|patch|X.Y.Z]   bump @version, refusing burned numbers
-                  listing [script]                          assert every script has a listing, or print one
-                  preflight [ref]                           the whole ship checklist
-                  new-script <name> [match]                 scaffold a gate-passing script + listing
-
-                VERIFY
-                  harness <probe> [stock|script|both] [url]   headless CfT, script injected at document-start
-
-                MAINTENANCE
-                  sync-deps        replace node_modules/ with the flake-pinned tree
-                  toolkit          this list
-
-                nix develop          shell with all of the above on PATH
-                nix flake check      every gate, hermetically
-              EOF
-            '';
-          };
+          # The list RENDERS each command's meta.description, so a description has
+          # one home: its `mk` call. The list itself holds only what lives nowhere
+          # else, the grouping and the argument synopsis. A row names the
+          # derivation, so a renamed command fails evaluation, and the
+          # `toolkit-complete` check fails when a command is missing from the list.
+          toolkit =
+            let
+              description = "List every command";
+              row = c: args: {
+                inherit (c) name;
+                inherit args;
+                inherit (c.meta) description;
+              };
+              groups = [
+                {
+                  title = "GATES (what the branch ruleset requires)";
+                  rows = [
+                    (row gates "")
+                    (row lint "[paths]")
+                    (row lint-fix "")
+                    (row meta "[files]")
+                    (row parse "")
+                    (row versions "[ref]")
+                  ];
+                }
+                {
+                  title = "RELEASE";
+                  rows = [
+                    (row bump "<script> [major|minor|patch|X.Y.Z]")
+                    (row listing "[script]")
+                    (row preflight "[ref]")
+                    (row new-script "<name> [match]")
+                  ];
+                }
+                {
+                  title = "VERIFY";
+                  rows = [ (row harness "<probe> [stock|script|both] [url]") ];
+                }
+                {
+                  title = "MAINTENANCE";
+                  rows = [
+                    (row sync-deps "")
+                    # Itself: a self-reference through `rec` would recurse.
+                    {
+                      name = "toolkit";
+                      args = "";
+                      inherit description;
+                    }
+                  ];
+                }
+              ];
+              usage =
+                r:
+                lib.concatStringsSep " " (
+                  lib.filter (x: x != "") [
+                    r.name
+                    r.args
+                  ]
+                );
+              pad = w: s: s + lib.concatStrings (lib.genList (_: " ") (w - lib.stringLength s));
+              renderGroup =
+                g:
+                let
+                  w = 3 + lib.foldl' lib.max 0 (map (r: lib.stringLength (usage r)) g.rows);
+                in
+                "  ${g.title}\n" + lib.concatMapStrings (r: "    ${pad w (usage r)}${r.description}\n") g.rows;
+              listFile = pkgs.writeText "toolkit.txt" (
+                "userscripts toolkit — nix run .#<command>\n\n"
+                + lib.concatMapStringsSep "\n" renderGroup groups
+                + "\n  nix develop          shell with all of the above on PATH\n"
+                + "  nix flake check      every gate, hermetically\n"
+              );
+            in
+            mk {
+              name = "toolkit";
+              inherit description;
+              text = ''
+                cat ${listFile}
+              '';
+            }
+            // {
+              listed = lib.concatMap (g: map (r: r.name) g.rows) groups;
+            };
         };
     in
     flake-parts.lib.mkFlake { inherit inputs; } {
@@ -676,6 +726,22 @@
               nixfmt --check ${./flake.nix}
               touch $out
             '';
+
+            # The toolkit list renders descriptions from each command, but its rows
+            # are hand-grouped: this fails when a command is added without a row.
+            toolkit-complete =
+              let
+                missing = lib.subtractLists cmds.toolkit.listed (lib.attrNames cmds);
+              in
+              pkgs.runCommand "toolkit-complete" { } (
+                if missing == [ ] then
+                  "touch $out"
+                else
+                  ''
+                    echo "toolkit lists no row for: ${lib.concatStringsSep " " missing}" >&2
+                    exit 1
+                  ''
+              );
           };
         };
     };
