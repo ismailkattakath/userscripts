@@ -112,6 +112,7 @@ rev**. A fix here is not gated until nix-config bumps the input.
   |---|---|
   | `2.3.2` | stranded in Violentmonkey by a test build (see `15e9ec6`) |
   | `3.0.0` | installed during the v4 session; the shipped build that had a dead search |
+  | `4.10.0` | local test build of the grid zoom; dropped the zoom under the viewer (2026-12-22) |
 
 ## Design doctrine — read before touching `google-photos-icon-nav.user.js`
 
@@ -122,7 +123,8 @@ asserts behaviour the code does not perform is a **defect** — v3.0.0 shipped e
 **What the script does now (v4.0.0).** Full-bleed grid; the top bar reduced to the account
 cluster alone and otherwise click-through; Photos' own **stock 256px labelled** nav held
 off-canvas as a drawer behind a hamburger we ship; the search field plus Create / Help /
-Settings **relocated into that drawer**, where they keep working.
+Settings **relocated into that drawer**, where they keep working. Since v4.10.1 the grid's
+scroller also carries `zoom: 1.25`, which gives 25% larger tiles, still justified.
 
 - **Name zero Google class names.** v1.x reimplemented the rail by selector and lost to
   JSCompiler churn + `overflow-x:hidden` clipping. Every anchor is an ARIA role or an `href`.
@@ -194,8 +196,25 @@ Settings **relocated into that drawer**, where they keep working.
   never the grid — the photo grid is virtualised over a ~1.8 MB DOM. `popstate` covers
   **back/forward only**; `pushState` emits no event, so forward SPA navigation is covered by
   nothing. A bounded, self-cancelling sweep is the fallback — not a body subtree observer.
-- **rAF-coalesced `resize` kick**: tile geometry *and* thumbnail request sizes come from the
-  measured pane width, so Photos must be told to re-measure after the pane widens.
+- **Thumbnail size: Photos targets a constant 220 CSS px row; only the unit changes it.**
+  Measured 2026-12-22 at DPR 2. Every unjustified last row was 220 at 1008/1280/1512 wide and
+  at innerHeight 473. Full rows solve `h = (W - gaps) / Σ aspect` (43/43 within 1px), with W
+  the grid `[role="main"]`'s content width. So a wider grid adds tiles, never size. v4.10.1's
+  `zoom: 1.25` on that scroller is the lever: Photos reads `clientWidth` in zoomed units and
+  paints 220 as 275. Rejected, with numbers:
+  - **Zoom on the scroller's child:** viewport coverage fell to 0% past the first screen,
+    because scrollTop and content were in different units.
+  - **`transform: scale`:** the same 0% coverage, and tiles overflowed to x=1762 in a 1496 pane.
+  - **Narrowing the container:** gave fewer tiles, still 220 tall.
+  - **Rewriting inline styles:** the 4.4–4.6 packing lesson.
+  Keep the zoom live under the viewer. Dropping it there made Esc scroll the opened photo to
+  the top edge (4.10.0, burned). The URL `=wW-hH` follows the unzoomed box, so images are
+  upscaled by Z.
+- **Photos re-lays out the grid ONLY on a real window resize.** A synthetic `resize`, a
+  `UIEvent('resize')`, and an in-app route round trip all left the inline widths stale, on stock
+  and on the installed build (2026-12-22). So any rule that changes the grid's width or zoom must
+  be on before the first layout, and a late one overflows. The rAF `kick()` survives only as a
+  harmless dispatch; its comment says so. Do not cite it as what re-measures the grid.
 - **z-order is load-bearing**, not decorative: scrim `440` < nav `450` < burger `460` <
   bar `470`. The account popover renders **inside** the bar's stacking context, so the bar has
   to out-rank the drawer or the profile menu paints behind it.
@@ -250,7 +269,11 @@ Probes are small ES modules under `probes/<script>/`, run `stock`, `script` or `
   still open, and it refuses unless every process on the profile carries `--headless`. Checked
   with a decoy process and a mutation test (2026-11-29). The profile holds live session cookies,
   so treat it like a credential, and never copy it or commit it.
-  Whether a signed-in Photos grid then renders headless is **not yet measured**.
+  A signed-in Photos grid did **not** render headless (2026-12-22, one attempt). After a fresh
+  `--sign-in`, the profile held `SID`/`HSID`/`APISID` but no `__Secure-*` session cookies,
+  and Photos redirected to `/photos/about/`. The cause is not isolated, and spoofing the
+  `HeadlessChrome` user agent counts as bot-detection bypass, which is off-limits. Photos'
+  fast loop is therefore Claude in Chrome on a stock tab.
 - **Not for Cloudflare sites.** civitai serves headless Chrome a "Just a moment…" challenge,
   stock and scripted alike, and a profile does not change that (bypassing bot detection is
   off-limits). `probes/civitai-declutter/smoke.mjs` is the canary that says when it does change.

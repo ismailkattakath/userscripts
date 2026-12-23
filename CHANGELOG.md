@@ -245,6 +245,38 @@ and the clocks appeared.
 
 ## google-photos-icon-nav
 
+### [4.10.1] - 2026-12-22
+
+#### Changed
+
+- **Bigger thumbnails, still a justified grid.** Tiles are 25% larger: a
+  typical row is now 275px tall instead of 220px. Photos' layout targets a
+  constant 220px row at every window width, so a wider grid only adds tiles.
+  The grid's own scroller now carries `zoom: 1.25`. Photos measures the zoomed
+  width, lays out 220px rows in it, and they paint at 275px, edge to edge.
+  Measured on the installed build at 1512px, DPR 2, with no window resize:
+  - 3/3 hard loads laid out at the zoomed width (1210 = 1210), with no
+    horizontal scroll.
+  - Coverage was 64/99/42/73% across four scroll depths, against stock's
+    64/92/80/47%. The 42% is an in-grid highlight card.
+  - Hit-testing was 9/9.
+  - A trusted click opened the viewer, unzoomed and at full width.
+  - Esc returned to the same scroll position, with the opened tile unmoved.
+  - Search typing, the profile menu, and an Albums round trip all still worked.
+- Cost, stated: thumbnail URLs follow the unzoomed size, so images are
+  upscaled 25% more than stock.
+
+#### Fixed
+
+- Comments corrected: the resize `kick()` does not make Photos re-measure the
+  grid. A synthetic `resize` left the layout stale, on stock and on the
+  installed build. Full bleed and the zoom hold because their rules are on
+  before the grid first lays out. No behaviour change.
+
+`4.10.0` was installed as a test build and is burned. It dropped the zoom
+while the viewer was open, and on close Photos scrolled the opened photo to
+the top edge.
+
 ### [4.9.0] - 2026-10-31
 
 #### Fixed

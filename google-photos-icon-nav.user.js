@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Photos — full-bleed grid, nav in a drawer
 // @namespace    kattakath.com
-// @version      4.9.0
+// @version      4.10.1
 // @description  Full-bleed Google Photos at 1008px and wider: the grid takes the whole window on a black backdrop, the top bar is reduced to the account avatar, and Photos' own labelled nav is held off-canvas as a drawer holding search, Create, Help, Settings and Google apps. Memories row, date headings and the year scrubber are dropped. Albums, search results, shared albums and the photo viewer are left stock. No breakpoint lifting, so search survives.
 // @author       Ismail Kattakath
 // @license      MIT
@@ -144,6 +144,11 @@
   // is insurance against the views this script does not sit on.
   const SEL_SCRUBBER = 'div:has(> [role="main"]) > [role="slider"]';
 
+  // The GRID's own scroller: the `[role="main"]` holding `[data-show-grid-memories]`.
+  // Not bare `[role="main"]`, because the item viewer carries a second one (see
+  // VIEWER_ATTR), and Photos keeps visited views mounted, each with its own.
+  const SEL_GRID_MAIN = '[role="main"]:has([data-show-grid-memories])';
+
 
   const SHELL_ATTR = 'data-nix-photos-shell';
   const DRAWER_ATTR = 'data-nix-photos-drawer';
@@ -162,7 +167,9 @@
   // is readable without the body subtree observer this file must never add. The
   // `:not()` takes every ON rule down at once, so nothing is relocated back and forth
   // per photo: the grid underneath is `visibility:hidden` while the viewer is up
-  // (measured: 0x0), and its full-bleed geometry returns on close with one kick.
+  // (measured: 0x0). Its layout is never recomputed while the viewer is up (Photos
+  // re-lays out only on a real window resize), so on close the full-bleed rules return
+  // to the very geometry it was laid out for. Rule 1f stays live throughout, for that reason.
   const VIEWER_ATTR = 'data-nix-photos-viewer';
   const VIEWER_ROUTE = /\/photo\//;
 
@@ -286,6 +293,42 @@
     ON +
       '[role="main"]{inset:0!important;width:auto!important;height:auto!important;' +
       'padding:0!important}',
+
+    // 1f. Bigger thumbnails: `zoom` on the grid's own scroller. Measured 2026-12-22,
+    //     stock, DPR 2. Photos' justified layout targets a CONSTANT 220 CSS px row:
+    //     every unjustified last row was 220 at 1008/1280/1512 wide and at innerHeight
+    //     473. A full row solves h = (W - gaps) / sum(aspect), 43/43 rows within 1px,
+    //     with W = this element's content width. So a wider grid buys more tiles per
+    //     row, never bigger ones, and the only input that scales the target is the
+    //     unit W is measured in. Under `zoom: Z`, `clientWidth` reads W/Z, Photos lays
+    //     out 220 rows in that space, and they paint at 220*Z. At 1.25 that is 275px,
+    //     still justified edge to edge.
+    //
+    //     It MUST be the scroller itself. Zoom on its child, or `transform: scale`,
+    //     put scrollTop and content in different units: viewport coverage past the
+    //     first screen fell to 0% (stock 47-92%), and the transform also overflowed
+    //     the pane (tiles to x=1762 in 1496). On the scroller, after a relayout:
+    //     coverage 74/90/92/70%, hit-test 6/6, and a trusted click opened the viewer.
+    //
+    //     Photos re-measures ONLY on a real window resize: a synthetic resize event and
+    //     an in-app route round trip both left a stale layout. A zoom that lands AFTER
+    //     the first layout therefore overflows (880 inline painted at 1100). It holds
+    //     because the shell gate is on before the grid first lays out. Measured on the
+    //     installed build at 1512, DPR 2, no resize: 3/3 hard loads laid out at the
+    //     zoomed width (inline 1210 = clientWidth 1210), with no horizontal scroll.
+    //
+    //     Gated on the shell alone, NOT on STOCK_VIEWS like the rules around it. While
+    //     the viewer or a sub-page is up, the grid is hidden (0x0) but still holds its
+    //     layout. Dropping the zoom there flips that layout's units mid-trip, and on
+    //     close Photos scrolled the opened photo to the top edge (scrollTop 8000 ->
+    //     8113, then 8113 -> 8491). Kept live, Esc returned to 8000 with the tile
+    //     unmoved. The viewer's own `[role="main"]` never matches SEL_GRID_MAIN: it
+    //     measured zoom 1 with its media at the full 1512 width.
+    //
+    //     Cost, stated: the thumbnail URL (=wW-hH) follows the UNZOOMED box, so each
+    //     image is upscaled by Z more than stock. No min or max row clamp exists, so
+    //     Photos' own extremes scale too (a 22:1 panorama row was 54px).
+    ':root[' + SHELL_ATTR + '="on"] ' + SEL_GRID_MAIN + '{zoom:1.25!important}',
 
     // 1e. Pure black behind the grid. Measured 2026-09-12, Photos paints its backdrop in
     //     THREE places and all three had to go or a seam shows: `body` and `[role="main"]`
@@ -676,8 +719,8 @@
   // paragraph about re-kicking so Photos would re-measure, and never called kick() —
   // caught 2026-09-12. With the lift gone the claim would be wrong even if the call
   // were there: the drawer is an OVERLAY, the pane keeps its full-bleed box whether it
-  // is open or shut, so there is nothing for Photos to re-measure. The kick belongs to
-  // apply(), where the pane really does go 1256 -> 1512 wide.
+  // is open or shut, so there is nothing for Photos to re-measure. (And a synthetic
+  // resize would not make it re-measure anyway; see kick().)
 
   // Land on the drawer's own header container, deliberately NOT on its first focusable
   // control — which, after the relocation, is the search <input>. Dropping the caret
@@ -910,8 +953,8 @@
     if (last !== styleEl && !rivalIsLast) {
       // Only the FIRST insertion moves a pixel. A later re-append restores order
       // without changing geometry, so it must not buy a resize kick — Photos appends
-      // <style> blocks throughout its lazy-load and every one of them would otherwise
-      // cost a relayout of a virtualised grid.
+      // <style> blocks throughout its lazy-load, and each would otherwise fire a resize
+      // event into a page with a ~1.8 MB DOM.
       if (!styleEl.isConnected) changed = true;
       head.appendChild(styleEl);
     }
@@ -933,8 +976,8 @@
     return true;
   };
 
-  // Returns true on a transition either way: entering re-measures the view, and
-  // leaving re-measures the grid back to full bleed — both through the caller's kick.
+  // Returns true on a transition either way, so the caller's kick fires. That kick does
+  // not re-measure the grid (see kick()); the grid keeps the layout it was given.
   const syncStockView = (attr, inView) => {
     if (inView === root.hasAttribute(attr)) return false;
     if (inView) {
@@ -1018,12 +1061,19 @@
     return changed;
   };
 
-  // Tile geometry AND the thumbnail request size (…=w126-h213-k-no) are computed from
-  // the measured pane width, so taking the pane from 1256 to 1512 leaves the grid laid
-  // out — and the images requested — for the old width until something makes Photos
-  // re-measure. Coalesced into one rAF so a burst of mutations fires a single kick,
-  // and fired only when apply() actually changed something: a resize event per <style>
-  // Photos lazy-loads would be a re-layout storm over a ~1.8 MB DOM for nothing.
+  // This dispatch does NOT make Photos re-measure the grid. Measured 2026-12-22, stock
+  // and again on the installed 4.10.1: with the grid's main 1512 wide and its layout
+  // left at 1210, a synthetic `resize` (and a `UIEvent('resize')`) left every inline
+  // width at 1210. Photos re-lays out the grid only when the window really changes
+  // size. Tile geometry and the thumbnail request size (…=w126-h213-k-no) come from
+  // `[role="main"]`'s content width, so full bleed and rule 1f's zoom hold for a
+  // different reason: their rules are on before the grid first lays out.
+  //
+  // Kept, not deleted (operator's call, 2026-12-22): removing it changes what a ~10
+  // call-site path does, and that wants its own install and verification. Whether any
+  // other Photos listener (a popover reposition, say) relies on the event is
+  // UNMEASURED. Coalesced into one rAF and fired only when apply() changed something,
+  // so it costs at most one event per frame.
   let queued = false;
   const kick = () => {
     if (queued) return;
