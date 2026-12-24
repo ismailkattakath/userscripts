@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Photos — full-bleed grid, nav in a drawer
 // @namespace    kattakath.com
-// @version      4.10.1
+// @version      4.10.2
 // @description  Full-bleed Google Photos at 1008px and wider: the grid takes the whole window on a black backdrop, the top bar is reduced to the account avatar, and Photos' own labelled nav is held off-canvas as a drawer holding search, Create, Help, Settings and Google apps. Memories row, date headings and the year scrubber are dropped. Albums, search results, shared albums and the photo viewer are left stock. No breakpoint lifting, so search survives.
 // @author       Ismail Kattakath
 // @license      MIT
@@ -204,6 +204,12 @@
   // `/`, `/u/2`, `/u/2/` — the photo grid, with or without an account prefix.
   const GRID_ROUTE = /^(?:\/u\/\d+)?\/?$/;
 
+  // Set on the grid route alone. Every OTHER route keeps Photos' 64px bar band (rule
+  // 1f), because those views open with a page header that full bleed pulled under our
+  // fixed corners. Absent means "keep the band", so a route Google adds later gets the
+  // stock-like clearance by default, never the overlap.
+  const GRID_ATTR = 'data-nix-photos-grid';
+
   const STOCK_VIEWS = ':not([' + VIEWER_ATTR + ']):not([' + SUBPAGE_ATTR + '])';
   const ON = ':root[' + SHELL_ATTR + '="on"]' + STOCK_VIEWS + ' ';
 
@@ -247,6 +253,31 @@
     //    If Google flattens the wrapper this stops matching and the inset comes back —
     //    stock, not broken.
     ON + 'div:has(> [role="main"]){inset:0!important}',
+
+    // 1f. Off the grid, keep the 64px bar band. Full bleed is for the photo grid, which
+    //     has no header of its own once 1b/1c drop the memories row and date headings.
+    //     Every other view the shell sits on opens with a page header: an h1 title at
+    //     the left and action buttons at the right. Rule 1 pulled that header to y=0,
+    //     straight under our fixed corners. Measured 2026-12-23 at 1512x861, DOM census
+    //     of every nav route: the burger (8,8 48x48) covered the h1 (16,14 x28) on trash,
+    //     archive, locked folder, albums, updates, documents, people, places, print store
+    //     and settings ("Settings" read as "tings"). The account cluster (1400,8 96x48)
+    //     covered the header's right-hand buttons on archive, locked folder, albums,
+    //     updates and people (and, per the operator's report, "Empty trash" on a trash
+    //     page that has items). The grid route: zero overlaps. Stock puts that same h1 at
+    //     y=90 inside a pane at top 64.
+    //
+    //     With `top:64px` the h1 sits at 16,78 and elementFromPoint at its start returns
+    //     the H1; the burger stays hit-testable at (32,32). Only `top` goes back: the
+    //     256px left inset stays zeroed, so these views keep the full width. Rejected:
+    //     padding each header clear of the burger. That needs an anchor on Google's
+    //     header row, which has none that is not a class, and it would still leave the
+    //     right-hand buttons under the avatar.
+    //
+    //     One more `:not()` than rule 1, so it wins on specificity, and the `top` longhand
+    //     overrides that `inset` shorthand's top.
+    ':root[' + SHELL_ATTR + '="on"]' + STOCK_VIEWS + ':not([' + GRID_ATTR + ']) ' +
+      'div:has(> [role="main"]){top:64px!important}',
 
     // 1b. Drop the Memories carousel. Measured 2026-09-12 at 1280x800: the row is
     //     1216x248 at y=12 and the grid starts at y=260; hidden, the grid starts at
@@ -1014,6 +1045,15 @@
     if (syncStockView(VIEWER_ATTR, VIEWER_ROUTE.test(location.pathname))) changed = true;
     const subpage = !GRID_ROUTE.test(location.pathname) && subpageShown();
     if (syncStockView(SUBPAGE_ATTR, subpage)) changed = true;
+    // Rule 1f's gate. Not syncStockView: that one closes the drawer, and reaching the
+    // grid from a drawer link is a navigation, not a reason to close it twice. A flip
+    // here moves the pane by 64px, so it counts as a change and buys a resize kick.
+    const onGrid = GRID_ROUTE.test(location.pathname);
+    if (onGrid !== root.hasAttribute(GRID_ATTR)) {
+      if (onGrid) root.setAttribute(GRID_ATTR, '');
+      else root.removeAttribute(GRID_ATTR);
+      changed = true;
+    }
 
     const bar = q(SEL_BAR);
     const account = q(SEL_ACCOUNT);
@@ -1249,6 +1289,7 @@
     root.removeAttribute(TOOLS_ATTR);
     root.removeAttribute(VIEWER_ATTR);
     root.removeAttribute(SUBPAGE_ATTR);
+    root.removeAttribute(GRID_ATTR);
     if (burger !== null) burger.remove();
     if (scrim !== null) scrim.remove();
     burger = null;

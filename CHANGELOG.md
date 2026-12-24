@@ -245,6 +245,32 @@ and the clocks appeared.
 
 ## google-photos-icon-nav
 
+### [4.10.2] - 2026-12-23
+
+#### Fixed
+
+- **Page titles and header buttons are no longer covered by our corner
+  controls.** Full bleed pulled every non-grid view's header up to y=0, under
+  the burger at the top left and the account cluster at the top right. On
+  Settings the burger covered the start of the title ("Settings" read as
+  "tings"). On Trash, the operator reported the apps launcher and avatar covering
+  "Empty trash". That button was not on screen to measure here, but the same
+  overlap measured on five other headers' right-hand buttons. Every
+  view except the photo grid now keeps Photos' 64px bar band at the top. The
+  left inset stays zeroed, so these views keep the full width. The grid is
+  unchanged.
+
+#### Verified live (1512x861, signed in, DOM only)
+
+| Route | Overlaps in 4.10.1 | 4.10.2 |
+|---|---|---|
+| settings, trash, documents, places, print store | burger over title | none, title at y=78 |
+| archive, locked folder, albums, updates, people | burger over title, avatar over header buttons | none |
+| photo grid | none | none; tile rects identical after a settings round trip |
+
+Sub-pages (album, shared album, search results, apps) and the photo viewer
+already render stock and are untouched.
+
 ### [4.10.1] - 2026-12-22
 
 #### Changed
