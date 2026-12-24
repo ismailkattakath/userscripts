@@ -245,6 +245,14 @@ and the clocks appeared.
 
 ## google-photos-icon-nav
 
+### [4.10.3] - 2026-12-23
+
+#### Changed
+
+- Comments only: 4.10.2's bar-band rule had the same label, "1f", as 4.10.1's
+  zoom rule. It is now "1g", and the two comments that point at it say so.
+  No behaviour change.
+
 ### [4.10.2] - 2026-12-23
 
 #### Fixed

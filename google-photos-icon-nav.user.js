@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Photos — full-bleed grid, nav in a drawer
 // @namespace    kattakath.com
-// @version      4.10.2
+// @version      4.10.3
 // @description  Full-bleed Google Photos at 1008px and wider: the grid takes the whole window on a black backdrop, the top bar is reduced to the account avatar, and Photos' own labelled nav is held off-canvas as a drawer holding search, Create, Help, Settings and Google apps. Memories row, date headings and the year scrubber are dropped. Albums, search results, shared albums and the photo viewer are left stock. No breakpoint lifting, so search survives.
 // @author       Ismail Kattakath
 // @license      MIT
@@ -205,7 +205,7 @@
   const GRID_ROUTE = /^(?:\/u\/\d+)?\/?$/;
 
   // Set on the grid route alone. Every OTHER route keeps Photos' 64px bar band (rule
-  // 1f), because those views open with a page header that full bleed pulled under our
+  // 1g), because those views open with a page header that full bleed pulled under our
   // fixed corners. Absent means "keep the band", so a route Google adds later gets the
   // stock-like clearance by default, never the overlap.
   const GRID_ATTR = 'data-nix-photos-grid';
@@ -254,7 +254,7 @@
     //    stock, not broken.
     ON + 'div:has(> [role="main"]){inset:0!important}',
 
-    // 1f. Off the grid, keep the 64px bar band. Full bleed is for the photo grid, which
+    // 1g. Off the grid, keep the 64px bar band. Full bleed is for the photo grid, which
     //     has no header of its own once 1b/1c drop the memories row and date headings.
     //     Every other view the shell sits on opens with a page header: an h1 title at
     //     the left and action buttons at the right. Rule 1 pulled that header to y=0,
@@ -1045,7 +1045,7 @@
     if (syncStockView(VIEWER_ATTR, VIEWER_ROUTE.test(location.pathname))) changed = true;
     const subpage = !GRID_ROUTE.test(location.pathname) && subpageShown();
     if (syncStockView(SUBPAGE_ATTR, subpage)) changed = true;
-    // Rule 1f's gate. Not syncStockView: that one closes the drawer, and reaching the
+    // Rule 1g's gate. Not syncStockView: that one closes the drawer, and reaching the
     // grid from a drawer link is a navigation, not a reason to close it twice. A flip
     // here moves the pane by 64px, so it counts as a change and buys a resize kick.
     const onGrid = GRID_ROUTE.test(location.pathname);
