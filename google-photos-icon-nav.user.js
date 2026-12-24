@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Photos — full-bleed grid, nav in a drawer
 // @namespace    kattakath.com
-// @version      4.10.3
+// @version      4.11.0
 // @description  Full-bleed Google Photos at 1008px and wider: the grid takes the whole window on a black backdrop, the top bar is reduced to the account avatar, and Photos' own labelled nav is held off-canvas as a drawer holding search, Create, Help, Settings and Google apps. Memories row, date headings and the year scrubber are dropped. Albums, search results, shared albums and the photo viewer are left stock. No breakpoint lifting, so search survives.
 // @author       Ismail Kattakath
 // @license      MIT
@@ -332,8 +332,23 @@
     //     with W = this element's content width. So a wider grid buys more tiles per
     //     row, never bigger ones, and the only input that scales the target is the
     //     unit W is measured in. Under `zoom: Z`, `clientWidth` reads W/Z, Photos lays
-    //     out 220 rows in that space, and they paint at 220*Z. At 1.25 that is 275px,
+    //     out 220 rows in that space, and they paint at 220*Z. At 1.5 that is 330px,
     //     still justified edge to edge.
+    //
+    //     Why 1.5: the operator's call (2026-12-23), made by eye between 4.10.4 (1.4) and
+    //     4.10.5 (1.5) after a DOM A/B. Each Z was hard-loaded, so the grid's FIRST layout
+    //     ran at Z. At 1512, DPR 2, against 1.0 / 1.25 / 1.4: every Z laid out at the
+    //     zoomed width (inline = clientWidth: 1512 / 1210 / 1080 / 1008), with no
+    //     horizontal scroll. Hit-testing was 100/100 at 1.5, and the viewer round trip
+    //     kept scrollTop and the tile's position. The median full row was 221 / 273 /
+    //     332 / 335px (small samples, about 10-26 rows each). At 1.5 the same held at
+    //     1300 wide (grid 867, 61/61 hits) and on the first layout at 1008 (grid 672).
+    //     The 1008 row stats were spoiled when the window resized during the run.
+    //
+    //     Sharpness, measured: the thumbnail URL's =wW-hH equals the CSS tile size, and
+    //     the served image's natural size matches it. So stock is already 2.0 device px
+    //     per image px at DPR 2, and Z multiplies that: 2.5 / 2.8 / 3.0. 1.5 is 50%
+    //     softer than stock. That cost was accepted for the bigger tiles.
     //
     //     It MUST be the scroller itself. Zoom on its child, or `transform: scale`,
     //     put scrollTop and content in different units: viewport coverage past the
@@ -359,7 +374,7 @@
     //     Cost, stated: the thumbnail URL (=wW-hH) follows the UNZOOMED box, so each
     //     image is upscaled by Z more than stock. No min or max row clamp exists, so
     //     Photos' own extremes scale too (a 22:1 panorama row was 54px).
-    ':root[' + SHELL_ATTR + '="on"] ' + SEL_GRID_MAIN + '{zoom:1.25!important}',
+    ':root[' + SHELL_ATTR + '="on"] ' + SEL_GRID_MAIN + '{zoom:1.5!important}',
 
     // 1e. Pure black behind the grid. Measured 2026-09-12, Photos paints its backdrop in
     //     THREE places and all three had to go or a seam shows: `body` and `[role="main"]`

@@ -126,7 +126,8 @@ asserts behaviour the code does not perform is a **defect** — v3.0.0 shipped e
 cluster alone and otherwise click-through; Photos' own **stock 256px labelled** nav held
 off-canvas as a drawer behind a hamburger we ship; the search field plus Create / Help /
 Settings **relocated into that drawer**, where they keep working. Since v4.10.1 the grid's
-scroller also carries `zoom: 1.25`, which gives 25% larger tiles, still justified.
+scroller also carries a `zoom`, which gives larger tiles that are still justified. It was 1.25 in
+4.10.1 and is 1.5 since 4.11.0. The script's rule 1f records why 1.5 was chosen and what it costs.
 
 - **Name zero Google class names.** v1.x reimplemented the rail by selector and lost to
   JSCompiler churn + `overflow-x:hidden` clipping. Every anchor is an ARIA role or an `href`.
@@ -201,9 +202,10 @@ scroller also carries `zoom: 1.25`, which gives 25% larger tiles, still justifie
 - **Thumbnail size: Photos targets a constant 220 CSS px row; only the unit changes it.**
   Measured 2026-12-22 at DPR 2. Every unjustified last row was 220 at 1008/1280/1512 wide and
   at innerHeight 473. Full rows solve `h = (W - gaps) / Σ aspect` (43/43 within 1px), with W
-  the grid `[role="main"]`'s content width. So a wider grid adds tiles, never size. v4.10.1's
-  `zoom: 1.25` on that scroller is the lever: Photos reads `clientWidth` in zoomed units and
-  paints 220 as 275. Rejected, with numbers:
+  the grid `[role="main"]`'s content width. So a wider grid adds tiles, never size. The `zoom`
+  on that scroller is the lever (1.25 in v4.10.1, 1.5 since v4.11.0): Photos reads `clientWidth`
+  in zoomed units and paints 220 as 220×Z (330 at 1.5). Thumbnails are served at CSS size, so
+  at DPR 2 stock is already 2.0 device px per image px, and Z multiplies that (3.0 at 1.5). Rejected, with numbers:
   - **Zoom on the scroller's child:** viewport coverage fell to 0% past the first screen,
     because scrollTop and content were in different units.
   - **`transform: scale`:** the same 0% coverage, and tiles overflowed to x=1762 in a 1496 pane.

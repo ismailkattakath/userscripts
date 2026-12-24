@@ -245,6 +245,29 @@ and the clocks appeared.
 
 ## google-photos-icon-nav
 
+### [4.11.0] - 2026-12-23
+
+#### Changed
+
+- **Bigger thumbnails again: grid zoom 1.25 → 1.5.** A typical row is now about
+  330px tall instead of 275px, still justified edge to edge. The operator chose
+  it by eye, comparing the 1.4 and 1.5 test builds side by side.
+- Cost, measured: thumbnails are served at their CSS size, so on a 2x screen
+  stock is already upscaled 2.0x. The zoom multiplies that, so 1.5 is 3.0x,
+  against 2.5x at 1.25. Tiles are softer, and that was accepted for the size.
+
+#### Verified live (DPR 2, signed in, DOM only, grid's first layout at each zoom)
+
+| Window | Zoom | Grid width (inline = clientWidth) | Horizontal scroll | Hit-test | Viewer round trip |
+|---|---|---|---|---|---|
+| 1512 | 1.0 / 1.25 / 1.4 / 1.5 | 1512 / 1210 / 1080 / 1008 | none | all pass | scroll and tile kept |
+| 1300 | 1.5 | 867 | none | 61/61 | kept |
+| 1008 | 1.5 | 672 (first layout) | none | 35/35 | kept |
+
+Median full-row height at 1512 was 221 / 273 / 332 / 335px (small samples).
+The 1008 row stats are not reported: the window resized during that run.
+`4.10.4` (1.4) and `4.10.5` (1.5) were local test builds and are burned.
+
 ### [4.10.3] - 2026-12-23
 
 #### Changed
