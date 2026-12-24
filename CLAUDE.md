@@ -113,6 +113,8 @@ rev**. A fix here is not gated until nix-config bumps the input.
   | `2.3.2` | stranded in Violentmonkey by a test build (see `15e9ec6`) |
   | `3.0.0` | installed during the v4 session; the shipped build that had a dead search |
   | `4.10.0` | local test build of the grid zoom; dropped the zoom under the viewer (2026-12-22) |
+  | `4.10.4` | local test build, grid zoom 1.4, for the operator's by-eye comparison (2026-12-23) |
+  | `4.10.5` | local test build, grid zoom 1.5, same comparison (2026-12-23) |
 
 ## Design doctrine — read before touching `google-photos-icon-nav.user.js`
 
