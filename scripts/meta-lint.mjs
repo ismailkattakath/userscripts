@@ -11,6 +11,7 @@
 //   * dotted-numeric, orderable @version
 //   * vendored code carrying a source URL
 //   * @version monotonicity against a git ref (--versions-against <ref>)
+//   * README.md's catalogue: one row per script, titled with its @name
 //
 // Usage:
 //   node scripts/meta-lint.mjs                          lint every *.user.js
@@ -208,10 +209,50 @@ if (files.length === 0) {
   process.exit(0);
 }
 
+/**
+ * README.md's catalogue restates each script's @name by hand, so it is checked
+ * against the scripts rather than trusted: one row per root *.user.js, sorted by
+ * filename, bold title byte-equal to @name, and no row for a file that is gone.
+ * A row reads: | `file.user.js` — **@name** | target | badges |
+ */
+function lintCatalogue(scripts) {
+  let readme;
+  try {
+    readme = readFileSync('README.md', 'utf8');
+  } catch {
+    err('README.md', 'missing — the catalogue lives there');
+    return;
+  }
+  const rows = [...readme.matchAll(/^\| `([^`]+\.user\.js)` — \*\*(.+?)\*\* \|/gm)].map((m) => ({
+    file: m[1],
+    title: m[2],
+  }));
+  const listed = rows.map((r) => r.file);
+  if (listed.join('\n') !== [...listed].sort().join('\n')) {
+    err('README.md', 'catalogue rows are not sorted by filename');
+  }
+  for (const r of rows) {
+    if (!scripts.includes(r.file)) err('README.md', `catalogue row for ${r.file}, which does not exist`);
+  }
+  for (const f of scripts) {
+    const matches = rows.filter((r) => r.file === f);
+    if (matches.length !== 1) {
+      err('README.md', `catalogue has ${matches.length} rows for ${f} (want exactly 1)`);
+      continue;
+    }
+    const name = parseMetadata(readFileSync(f, 'utf8'))?.keys.get('name')?.[0];
+    if (name && matches[0].title !== name) {
+      err('README.md', `catalogue title for ${f} is "${matches[0].title}" but @name is "${name}"`);
+    }
+  }
+}
+
 for (const f of files) {
   console.log(`checking ${f}`);
   lintFile(f);
 }
+// Whole-tree mode only: a run on named files says nothing about the catalogue.
+if (!explicit.length) lintCatalogue(files);
 if (ref) lintVersionsAgainst(ref, files);
 
 const summary = `${files.length} file(s), ${errors} error(s), ${warnings} warning(s)`;

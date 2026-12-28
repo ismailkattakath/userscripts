@@ -52,15 +52,22 @@
       # Every @version that must never be reused, because a build carrying it was
       # pushed into a Violentmonkey database somewhere. Violentmonkey NEVER
       # downgrades: re-using one of these numbers produces a silent no-op install —
-      # right code, wrong browser, nothing says so. CLAUDE.md states the list in
-      # prose; `nix run .#bump` refuses it mechanically.
+      # right code, wrong browser, nothing says so. THIS is the one list: CLAUDE.md
+      # points here, and `nix run .#bump` refuses every entry mechanically.
       burnedVersions = {
         "google-photos-icon-nav" = [
           "2.3.2" # stranded in Violentmonkey by a test build (see 15e9ec6)
           "3.0.0" # installed during the v4 session; the build with a dead search
+          "4.10.0" # local test build of the grid zoom; dropped the zoom under the viewer (2026-12-22)
+          "4.10.4" # local test build, grid zoom 1.4, for the operator's by-eye comparison (2026-12-23)
+          "4.10.5" # local test build, grid zoom 1.5, same comparison (2026-12-23)
         ];
       };
-      burnedTsv = lib.concatStringsSep "\n" (
+      # One line PER entry, each newline-terminated: `read` returns false on a final line
+      # with no newline, so `concatStringsSep` silently un-burned the last entry (measured
+      # 2026-12-28: `bump google-photos-icon-nav 4.10.5`, then last, rewrote the file;
+      # 4.10.4 was refused).
+      burnedTsv = lib.concatMapStrings (line: line + "\n") (
         lib.concatLists (lib.mapAttrsToList (script: vers: map (v: "${script}\t${v}") vers) burnedVersions)
       );
 
@@ -264,9 +271,9 @@
             description = "The CI gates in order: eslint, meta, parse";
             deps = [ nodejs ];
             text = ''
-              # Everything the branch ruleset requires, in the order that fails
-              # cheapest first. The ruleset's two contexts are "eslint + meta" and
-              # "node --check"; this is their local equivalent.
+              # The three code gates, in the order that fails cheapest first. CI
+              # runs the same three as flake checks (checks.gate-*) inside
+              # flake-check, behind the ruleset's one required context, `gate`.
               echo "── eslint"; ${lint}/bin/lint
               echo "── meta";   ${meta}/bin/meta
               echo "── parse";  ${parse}/bin/parse
@@ -611,6 +618,9 @@
         editorconfig.settings."*.user.js".max_line_length = 100;
         # .claude/settings.json: no AI attribution on commits or PRs (fleet audit A1).
         claude.enable = true;
+        # The `repo-shape` flake check (repo-kit v1.0.0, opt-in): CLAUDE.md within budget,
+        # the attribution block, LICENSE, the five shared CI jobs, current kattakath/.github pins.
+        shape.enable = true;
         # .github/dependabot.yml comes from repo-kit's one generator: the fleet's
         # github-actions entry (weekly, one group, 7-day cooldown) plus npm. Both keep
         # a prefix because this repo's subjects are `<area>: …` (ci:, deps:, docs:).

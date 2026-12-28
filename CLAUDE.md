@@ -106,15 +106,9 @@ rev**. A fix here is not gated until nix-config bumps the input.
   **silent no-op** — right code, wrong browser, nothing says so.
 - Violentmonkey **never downgrades**. If a test build pushed a higher version into its
   database, the repo must jump *past* it, not re-use the number.
-- **Burned versions of `google-photos-icon-nav`** — never reuse these numbers; jump past them:
-
-  | Version | How it was burned |
-  |---|---|
-  | `2.3.2` | stranded in Violentmonkey by a test build (see `15e9ec6`) |
-  | `3.0.0` | installed during the v4 session; the shipped build that had a dead search |
-  | `4.10.0` | local test build of the grid zoom; dropped the zoom under the viewer (2026-12-22) |
-  | `4.10.4` | local test build, grid zoom 1.4, for the operator's by-eye comparison (2026-12-23) |
-  | `4.10.5` | local test build, grid zoom 1.5, same comparison (2026-12-23) |
+- **Burned versions** — never reuse them; jump past them. The one list, each with how it was
+  burned, is `burnedVersions` in `flake.nix`, and `nix run .#bump` refuses every entry. Burn a
+  number there, never only here: a prose copy drifted to 5 entries while the gate held 2.
 
 ## Design doctrine — read before touching `google-photos-icon-nav.user.js`
 
@@ -126,8 +120,8 @@ asserts behaviour the code does not perform is a **defect** — v3.0.0 shipped e
 cluster alone and otherwise click-through; Photos' own **stock 256px labelled** nav held
 off-canvas as a drawer behind a hamburger we ship; the search field plus Create / Help /
 Settings **relocated into that drawer**, where they keep working. Since v4.10.1 the grid's
-scroller also carries a `zoom`, which gives larger tiles that are still justified. It was 1.25 in
-4.10.1 and is 1.5 since 4.11.0. The script's rule 1f records why 1.5 was chosen and what it costs.
+scroller also carries a `zoom`, which gives larger tiles that are still justified. The script's
+rule 1f holds the current Z, why it was chosen and what it costs; CHANGELOG.md holds its history.
 
 - **Name zero Google class names.** v1.x reimplemented the rail by selector and lost to
   JSCompiler churn + `overflow-x:hidden` clipping. Every anchor is an ARIA role or an `href`.
@@ -203,9 +197,9 @@ scroller also carries a `zoom`, which gives larger tiles that are still justifie
   Measured 2026-12-22 at DPR 2. Every unjustified last row was 220 at 1008/1280/1512 wide and
   at innerHeight 473. Full rows solve `h = (W - gaps) / Σ aspect` (43/43 within 1px), with W
   the grid `[role="main"]`'s content width. So a wider grid adds tiles, never size. The `zoom`
-  on that scroller is the lever (1.25 in v4.10.1, 1.5 since v4.11.0): Photos reads `clientWidth`
-  in zoomed units and paints 220 as 220×Z (330 at 1.5). Thumbnails are served at CSS size, so
-  at DPR 2 stock is already 2.0 device px per image px, and Z multiplies that (3.0 at 1.5). Rejected, with numbers:
+  on that scroller is the lever: Photos reads `clientWidth` in zoomed units and paints 220 as
+  220×Z. Thumbnails are served at CSS size, so at DPR 2 stock is already 2.0 device px per image
+  px, and Z multiplies that. Rule 1f holds the current Z and its measured cost. Rejected, with numbers:
   - **Zoom on the scroller's child:** viewport coverage fell to 0% past the first screen,
     because scrollTop and content were in different units.
   - **`transform: scale`:** the same 0% coverage, and tiles overflowed to x=1762 in a 1496 pane.

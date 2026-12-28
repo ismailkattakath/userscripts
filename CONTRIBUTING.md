@@ -248,7 +248,8 @@ Nobody needs to press either button for the maintainer's own branches. The
 - the `auto-merge` workflow **arms squash auto-merge** on every same-repo,
   non-draft pull request; `arm-dependabot` arms dependabot's on a schedule;
 - **`gate` is the only required check.** It passes only when every CI job ended
-  as expected (`eslint + meta` and `node --check` both green). With `gate` green
+  as expected (`gitleaks`, `flake-check` — which runs eslint, meta and
+  `node --check` — and, on a pull request, `@version monotonicity`). With `gate` green
   and every review thread resolved, GitHub squash-merges and deletes the branch.
 
 **Fork pull requests** run the full lint suite on the pull request itself, so a

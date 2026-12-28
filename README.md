@@ -39,7 +39,8 @@ Install a script from its listing below; it runs on the sites in its *Target* co
 
 ### Catalogue
 
-<!-- Keep this table sorted by filename. One row per install unit. -->
+<!-- Sorted by filename, one row per install unit, bold title = the script's @name:
+     scripts/meta-lint.mjs (nix run .#meta) fails the build on any drift. -->
 
 | Script | Target | Published |
 |---|---|---|

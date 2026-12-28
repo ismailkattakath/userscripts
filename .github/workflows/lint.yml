@@ -3,13 +3,20 @@ name: lint
 # ONE REQUIRED CHECK: `gate` (shared, kattakath/.github). It always runs and asserts
 # that every job it `needs` ended EXACTLY as this event expects, so a skipped job can
 # never pass for a green one ("A job that is skipped will report its status as
-# Success", GitHub docs). `lint` and `parse` run on every PR here: this repo is owned
-# by a personal account, so GitHub offers it no merge queue and QUEUE_ENABLED stays
-# unset.
+# Success", GitHub docs).
+#
+# ONE toolchain per gate. ESLint, the Greasy Fork meta lint and `node --check` run
+# ONLY inside flake-check (flake.nix checks.gate-*: Node and ESLint pinned by the
+# flake and package-lock.json). They used to run here a second time on setup-node's
+# floating Node 22 minor, so two toolchains could disagree on one commit (fleet audit
+# 2026-12-28, d3a-26). What stays here is what a sandboxed flake check cannot do:
+# scan git history (gitleaks) and diff @version against the base branch.
 #
 # `push: main` STAYS, and so does `name: lint`: publish.yml chains off this
 # workflow's push run on main (workflow_run, workflows: [lint]) to fast-forward
-# `published`. Dropping either would stop Greasy Fork receiving releases.
+# `published`. Dropping either would stop Greasy Fork receiving releases. Because of
+# that chain, gitleaks here also keeps a leaked value from being published to Greasy
+# Fork.
 on:
   push:
     branches: [main]
@@ -32,78 +39,52 @@ jobs:
   # give it a `name:`.
   gate:
     if: ${{ !cancelled() }}
-    needs: [lint, parse, flake-check]
+    needs: [gitleaks, flake-check, versions]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       # Fails when a commit in this event's range carries AI attribution (repo-kit's
       # no-ai-trailer). Here, not in a local hook: squash merges skip every local hook.
-      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@2c2632e1fd3dd75283568120cfbb94b60dc8eef9 # 2026-12-04
-      # `expect` holds a deliberate SECOND copy of the heavy jobs' `if:`. If the two
+      - uses: ismailkattakath/repo-kit/actions/no-ai-trailer@9edbc53771407313ea60dbb517817d410fd434ac # v1.0.0
+      # `expect` holds a deliberate SECOND copy of the versions job's `if:`. If the two
       # copies drift, gate goes red, so a bad edit fails closed.
       - if: ${{ !cancelled() }}
-        uses: kattakath/.github/actions/gate@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
+        uses: kattakath/.github/actions/gate@840fc2eb3b0fd704ce0ed50a8ff8a7643dafff3a # v1.2.3
         with:
           needs: ${{ toJSON(needs) }}
           expect: >-
-            {"lint": ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true' }},
-             "parse": ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true' }},
-             "flake-check": true}
+            {"gitleaks": true, "flake-check": true,
+             "versions": ${{ github.event_name == 'pull_request' }}}
 
-  lint:
-    name: eslint + meta
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
-    runs-on: ubuntu-latest
+  # gitleaks over all history, through the ONE shared reusable (kattakath/.github
+  # gitleaks.yml). Server-side because Codespaces pushes and squash merges never pass
+  # through ci-land's local leak gate.
+  gitleaks:
+    uses: kattakath/.github/.github/workflows/gitleaks.yml@840fc2eb3b0fd704ce0ed50a8ff8a7643dafff3a # v1.2.3
+
+  # The fleet's ONE flake-check (kattakath/.github nix-flake-check.yml, nix-config ADR-016):
+  # every flake check on both Linux arches — the hermetic eslint/meta/parse gates, the
+  # devShell's toolchain, treefmt, repo-shape, and each generated file's drift check.
+  flake-check:
+    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@840fc2eb3b0fd704ce0ed50a8ff8a7643dafff3a # v1.2.3
+
+  # @version monotonicity against the PR's base. Needs git history, so it cannot be a
+  # sandboxed flake check. meta-lint.mjs imports only node: builtins, so no npm ci.
+  # A push straight to main is covered by publish.yml, which checks against `published`.
+  versions:
+    name: '@version monotonicity'
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history so the @version monotonicity check can diff against the
-          # base branch. A shallow clone has no merge base to compare with.
+          # Full history: a shallow clone has no merge base to compare with.
           fetch-depth: 0
-
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
-
-      - run: npm ci
-
-      - name: ESLint
-        run: npm run lint:eslint
-
-      - name: Greasy Fork meta lint
-        run: npm run lint:meta
-
-      - name: '@version monotonicity'
-        if: github.event_name == 'pull_request'
-        run: node scripts/meta-lint.mjs --versions-against origin/${{ github.base_ref }}
-
-  parse:
-    name: node --check
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || vars.QUEUE_ENABLED != 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # A userscript is copied verbatim into the browser, so a syntax error is a
-      # script that silently never runs. Check it independently of ESLint, which
-      # could in principle be misconfigured into ignoring a file.
-      - name: Parse every userscript
-        run: |
-          shopt -s nullglob
-          files=(*.user.js)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "no .user.js files to parse"
-            exit 0
-          fi
-          for f in "${files[@]}"; do
-            echo "parsing $f"
-            node --check "$f"
-          done
-
-  # The fleet's ONE flake-check (kattakath/.github nix-flake-check.yml, nix-config ADR-016):
-  # every flake check on both Linux arches — the hermetic gates above, the devShell's
-  # toolchain, treefmt, and each generated file's drift check (files:<path>). Runs on
-  # every event, so `expect` holds a plain `true` for it.
-  flake-check:
-    uses: kattakath/.github/.github/workflows/nix-flake-check.yml@c3ee8525c92805251696f4c38c774cc3fc73054e # v1.2.1
+      - env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node scripts/meta-lint.mjs --versions-against "origin/$BASE_REF"
