@@ -24,7 +24,7 @@ if [[ "$probe" == --sign-in ]]; then
   [[ "$name" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "profile name must be [a-z0-9_-]: $name" >&2; exit 64; }
   mkdir -p "$STATE/profiles/$name"
   chmod 700 "$STATE/profiles" "$STATE/profiles/$name"   # it will hold session cookies
-  exe=$(find "$BR"/chromium-*/ -type f \( -path '*MacOS/Google Chrome for Testing' -o -path '*chrome-linux*/chrome' \) | head -1)
+  exe=$(find "$BR"/chromium-*/ -type f \( -path '*MacOS/Google Chrome for Testing' -o -path '*chrome-linux*/chrome' \) -print -quit)
   [[ -n "$exe" ]] || { echo "no Chrome for Testing under $BR" >&2; exit 1; }
   echo "sign in at $site in the window that opens, then quit it (Cmd-Q); headless runs need the profile free"
   exec "$exe" --user-data-dir="$STATE/profiles/$name" --use-mock-keychain --no-first-run --no-default-browser-check "$site"

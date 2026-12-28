@@ -158,8 +158,10 @@
             # the set of scripts is.
             _scripts() { find "$PRJ" -maxdepth 1 -name '*.user.js' -print0 | sort -z; }
 
+            # First @version only, inside sed (print, then quit): no `| head`, which
+            # under writeShellApplication's pipefail can turn a match into a failure.
             _version_of() {
-              sed -n 's|^// @version[[:space:]]*\([^[:space:]]*\).*|\1|p' "$1" | head -1
+              sed -n '/^\/\/ @version/{s|^// @version[[:space:]]*\([^[:space:]]*\).*|\1|p;q;}' "$1"
             }
 
             # Resolve "civitai-declutter", "civitai-declutter.user.js" or a path to
@@ -314,7 +316,7 @@
                   esac
                   ;;
                 *)
-                  printf '%s' "$level" | grep -qE '^[0-9]+(\.[0-9]+)*$' \
+                  grep -qE '^[0-9]+(\.[0-9]+)*$' <<<"$level" \
                     || { echo "'$level' is not dotted-numeric and not major/minor/patch" >&2; exit 1; }
                   next="$level"
                   ;;
@@ -332,7 +334,7 @@
 
               tmp=$(mktemp)
               sed "s|^\(// @version[[:space:]]*\)$cur\([[:space:]]*\)$|\1$next\2|" "$file" > "$tmp"
-              _version_of "$tmp" | grep -qx "$next" \
+              [ "$(_version_of "$tmp")" = "$next" ] \
                 || { rm -f "$tmp"; echo "rewrite did not take — is the @version line unusual?" >&2; exit 1; }
               cat "$tmp" > "$file"
               rm -f "$tmp"
