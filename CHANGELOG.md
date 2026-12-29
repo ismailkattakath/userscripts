@@ -245,6 +245,64 @@ and the clocks appeared.
 
 ## google-photos-icon-nav
 
+### [4.11.3] - 2026-12-29
+
+#### Fixed
+
+- **Bigger thumbnails on the other photo grids, not just the main one.** Reported
+  by the operator: opening Locked Folder (or another collection) brought back the
+  small stock tiles. Archive, Trash, Locked Folder, search results (Favorites,
+  Videos, a person or a place) and document categories now get the same 1.5 zoom
+  as the main grid.
+- Cause, measured: the zoom (rule 1f) found its target through
+  `[data-show-grid-memories]`, which only the main grid has. No other view's
+  scroller has a role or data attribute to anchor on. A content test like
+  "holds photo links" matches only after the tiles exist, which is after Photos
+  measured the width: Favorites then laid out 1464px wide in a 1008px scroller.
+- So the new rule 1h is gated by route, through an allowlist (unknown views stay
+  stock). The gate is set during the navigation itself, before the new view is
+  inserted. It zooms the view's `[role="main"]`, the scroller's ancestor. Views
+  that only list collections (/albums, /people, /places) stay stock.
+- **Albums stay stock** (operator's call). In-app they zoomed cleanly, but a
+  hard-loaded or reloaded album laid out at the unzoomed width inside the zoomed
+  view (tiles to x=2196 in a 1512 window), and a real window resize did not fix
+  it. Stock album rows are already about 358px tall.
+- Page headers stay stock size (rule 1i, operator's call): the toolbar and the
+  Trash / Archive / document title row are counter-zoomed back.
+- The viewer opened from a collection stays stock. The collection hidden under
+  it keeps its zoom, so Esc returns to the same scroll position. A collection
+  you leave keeps its zoom while hidden, so Back restores its scroll.
+- `4.11.1` and `4.11.2` were local test builds that zoomed albums too. Both are
+  burned.
+
+#### Verified live (DPR 2, 1512 wide, signed in, no resize)
+
+| View | Stock tile (median) | Zoomed tile | Hard load | In-app | Header |
+|---|---|---|---|---|---|
+| Archive | 206px | 330px | no overflow (960 in 1008) | no overflow | stock (16,64 1480x56) |
+| Favorites | 184px | 279px | no overflow | no overflow | Back at (8,8) 48x48, stock |
+| A person's results | — | 330-342px | no overflow | no overflow | stock |
+| Document category | 186px | 183px | no overflow | no overflow | title block stock |
+| Trash, Locked Folder | empty on this account | — | — | — | stock |
+| Album (dropped) | 358px rows | — | **overflow (2196 in 1512)** | no overflow | — |
+
+| Round trip (installed 4.11.3, trusted clicks and keys) | scrollTop before → after | Tile |
+|---|---|---|
+| Favorites (via the drawer) → photo → Esc | 677.67 → 677.67 | unmoved (36,355) 474x357 |
+| Favorites → grid (Back arrow) → browser Back | 677.67 → 677.67 | unmoved, no overflow |
+| Archive → grid → Back, with no per-view stamp (rejected, injected) | 1200 → 800 | moved 600px |
+
+Primary actions on the installed 4.11.3, with trusted events: the drawer opens
+and its Favorites and Albums rows navigate. Search accepts typed text and
+returns a zoomed results grid (median 312px, no overflow). The profile menu
+opens (`aria-expanded=true`, popover 424x772 above the grid). The viewer
+renders stock: main zoom 1 and a 1512x64 toolbar. An album opened in-app
+renders stock (zoom 1, no overflow).
+
+Cost, stated: an empty view's illustration and text ("Nothing here yet" in
+Locked Folder, "No items" in Trash) render 1.5x larger. So do in-grid labels
+such as date headings and Favorites' "Order photos" chip.
+
 ### [4.11.0] - 2026-12-23
 
 #### Changed

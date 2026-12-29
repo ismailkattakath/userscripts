@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Photos — full-bleed grid, nav in a drawer
 // @namespace    kattakath.com
-// @version      4.11.0
+// @version      4.11.3
 // @description  Full-bleed Google Photos at 1008px and wider: the grid takes the whole window on a black backdrop, the top bar is reduced to the account avatar, and Photos' own labelled nav is held off-canvas as a drawer holding search, Create, Help, Settings and Google apps. Memories row, date headings and the year scrubber are dropped. Albums, search results, shared albums and the photo viewer are left stock. No breakpoint lifting, so search survives.
 // @author       Ismail Kattakath
 // @license      MIT
@@ -148,6 +148,11 @@
   // Not bare `[role="main"]`, because the item viewer carries a second one (see
   // VIEWER_ATTR), and Photos keeps visited views mounted, each with its own.
   const SEL_GRID_MAIN = '[role="main"]:has([data-show-grid-memories])';
+  // Rule 1h's target: every OTHER view's main. Which of them actually zooms is decided
+  // by ZOOM_ATTR and, under the viewer, by whether the main already holds tiles.
+  const ZOOMED_MAIN = '[role="main"]:not(:has([data-show-grid-memories]))';
+  // Rule 1i's targets inside a zoomed main: the page headers that stay stock size.
+  const ZOOM_HEADERS = ':is([role="menubar"],div:has(> div > h1))';
 
 
   const SHELL_ATTR = 'data-nix-photos-shell';
@@ -209,6 +214,37 @@
   // fixed corners. Absent means "keep the band", so a route Google adds later gets the
   // stock-like clearance by default, never the overlap.
   const GRID_ATTR = 'data-nix-photos-grid';
+
+  // Rule 1h's gate: the photo grids that are NOT the main grid. An ALLOWLIST of routes,
+  // so a view Google adds later renders stock rather than zoomed. Measured 2026-12-29 at
+  // 1512, DPR 2, as justified photo grids that take the zoom on a hard load AND in-app:
+  // archive, search/ (Favorites, Videos, a person's results) and documents/<category>.
+  // trash and lockedfolder were EMPTY on the measuring account: their headers were
+  // measured, their tiles were not. They are the same view shell as archive.
+  //
+  // NOT albums (album/, share/). Opened in-app they zoom cleanly, but a HARD-LOADED
+  // album lays out at the unzoomed width inside the zoomed view: inline tiles 717px, two
+  // per row, in a 1008 scroller (right edge 2196 in 1512). A real window resize left it
+  // at 1464 too, so it is not a first-layout race: a hard-loaded album reads a width
+  // that zoom on main never reaches. Stock album rows are already ~358px, so the
+  // operator's call (2026-12-29) was to leave albums stock. Nor the indexes (/albums,
+  // /people, /places, /documents), which are cover grids.
+  //
+  // A ROUTE, not a DOM anchor, because no DOM anchor exists in time. 1f's
+  // `[data-show-grid-memories]` is on the main grid alone, and none of these views'
+  // scrollers carries a role or a data attribute (archive: main > div > div; search:
+  // main > c-wiz). A content test such as `:has(a[href*="photo/"])` matches only
+  // once the tiles exist, which is AFTER Photos measured the width: measured in-app,
+  // Favorites laid out at 1464 inside a 1008 scroller, tiles to x=2232. The new view's
+  // main holds 40 nodes and no tile when it is inserted, but `location` already names
+  // the new route, and currententrychange (which runs apply()) fires during the
+  // pushState itself. So this attribute is on before the view's first layout.
+  const ZOOM_ATTR = 'data-nix-photos-zoom';
+  const ZOOM_ROUTE =
+    /^(?:\/u\/\d+)?\/(?:archive|trash|lockedfolder)(?:\/|$)|^(?:\/u\/\d+)?\/(?:search|documents)\/[^/]/;
+  // Set on a view's own `[role="main"]` once it has been shown under ZOOM_ATTR. It keeps
+  // that view zoomed after the route moves on and the view is hidden (rule 1h).
+  const ZOOMED_ATTR = 'data-nix-photos-zoomed';
 
   const STOCK_VIEWS = ':not([' + VIEWER_ATTR + ']):not([' + SUBPAGE_ATTR + '])';
   const ON = ':root[' + SHELL_ATTR + '="on"]' + STOCK_VIEWS + ' ';
@@ -375,6 +411,65 @@
     //     image is upscaled by Z more than stock. No min or max row clamp exists, so
     //     Photos' own extremes scale too (a 22:1 panorama row was 54px).
     ':root[' + SHELL_ATTR + '="on"] ' + SEL_GRID_MAIN + '{zoom:1.5!important}',
+
+    // 1h. 1f's zoom on the OTHER photo grids: archive, trash, Locked Folder, search
+    //     results (Favorites, Videos, people, places) and document categories. Operator
+    //     report, 2026-12-29: only the main grid had big tiles. 1f's anchor exists on the
+    //     main grid alone, so these views fell back to stock size. Gated by ZOOM_ROUTE;
+    //     see ZOOM_ATTR for why it is a route, and why albums are not on it.
+    //
+    //     The zoom goes on the view's `[role="main"]`, the scroller's ANCESTOR here, never
+    //     its child, so scrollTop and content stay in one unit (1f's 0%-coverage
+    //     failure was zoom on the child). Measured 2026-12-29 at 1512, DPR 2, with no
+    //     resize, in-app from the main grid and on hard loads alike: archive inner 960 in
+    //     a 1008 scroller, largest tile right edge 1464, median tile 206 -> 330px.
+    //     Favorites, stock 184 -> 279. A person's results, 330-342. No overflow.
+    //
+    //     The viewer opened from one of these views is on a zoom route too
+    //     (/search/X/photo/Y), and its own main must stay stock, while the grid hidden
+    //     under it must KEEP its zoom (1f's 4.10.0 lesson: dropping it moves the photo
+    //     on Esc). So under the viewer only a main that already holds tiles keeps the
+    //     zoom: the hidden grid has them, while the viewer's main has none. Measured:
+    //     viewer main zoom 1, the Favorites main zoom 1.5, and Esc returned scrollTop
+    //     1500 -> 1500 with the tile unmoved at (240,222) 395x297.
+    //
+    //     Leaving the route must not drop it either. Photos keeps the view mounted,
+    //     `display:none`, and restores its scroll on Back. With the zoom dropped while
+    //     hidden, archive scrolled to 1200 came back at 800 (= 1200 / 1.5) and the tile
+    //     sat 600px off. So apply() stamps ZOOMED_ATTR on each view it shows under the
+    //     gate, and the stamp alone keeps the zoom: archive -> grid -> history.back()
+    //     then returned 1200 -> 1200 with the tile unmoved at (24,435). The viewer's main
+    //     is never stamped, because apply() skips the stamp while VIEWER_ATTR is set.
+    //
+    //     The main grid is left to 1f (`:not(:has(...))`), so its hidden date headings
+    //     never pick up the counter-zoom below while a collection is up.
+    ':root[' + SHELL_ATTR + '="on"][' + ZOOM_ATTR + ']:not([' + VIEWER_ATTR + ']) ' +
+      ZOOMED_MAIN + ',' +
+      ':root[' + SHELL_ATTR + '="on"][' + ZOOM_ATTR + '][' + VIEWER_ATTR + '] ' +
+      ZOOMED_MAIN + ':has([data-latest-bg]),' +
+      ':root[' + SHELL_ATTR + '="on"] ' + ZOOMED_MAIN + '[' + ZOOMED_ATTR + ']' +
+      '{zoom:1.5!important}',
+
+    // 1i. ...but each view's header stays at stock size. The zoom on main takes the page
+    //     header with it (the Trash and Archive H1 rows and the Back toolbar). Operator's
+    //     call, 2026-12-29: headers stay stock. Zoom multiplies down the tree, so 1 / 1.5
+    //     on the header puts it back at 1. Scoped to exactly the mains 1h zoomed, or the
+    //     viewer's toolbar would shrink. Each anchor is a role or an element, measured
+    //     2026-12-29 at 1512:
+    //     - `[role="menubar"]`, the sub-page toolbar (search, Locked Folder, documents):
+    //       1512x64 with Back at (8,8) 48x48, identical to stock.
+    //     - `div:has(> div > h1)`, the block around the Trash / Archive / document
+    //       title. One level ABOVE the h1's row, because that block's 16px side padding
+    //       scaled too: counter-zooming the row alone left it at (24,78), against stock
+    //       (16,64). Now row (16,64) 1480x56 and h1 (16,78) 55x28, both stock. It
+    //       matched exactly 1 node on archive and a document category, 0 on search.
+    //       Date labels are h2, so no grid section matches.
+    ':root[' + SHELL_ATTR + '="on"][' + ZOOM_ATTR + ']:not([' + VIEWER_ATTR + ']) ' +
+      ZOOMED_MAIN + ' ' + ZOOM_HEADERS + ',' +
+      ':root[' + SHELL_ATTR + '="on"][' + ZOOM_ATTR + '][' + VIEWER_ATTR + '] ' +
+      ZOOMED_MAIN + ':has([data-latest-bg]) ' + ZOOM_HEADERS + ',' +
+      ':root[' + SHELL_ATTR + '="on"] ' + ZOOMED_MAIN + '[' + ZOOMED_ATTR + '] ' +
+      ZOOM_HEADERS + '{zoom:0.666667!important}',
 
     // 1e. Pure black behind the grid. Measured 2026-09-12, Photos paints its backdrop in
     //     THREE places and all three had to go or a seam shows: `body` and `[role="main"]`
@@ -1048,11 +1143,21 @@
 
   const apply = () => {
     let changed = ensureStyle();
+    const narrow = narrowMq !== null && narrowMq.matches;
+
+    // Rule 1h's gate, read from the route on every pass, before the narrow stand-down and
+    // the anchor checks. The call made from currententrychange therefore sets it during
+    // the pushState itself, before the new view is inserted. Narrow clears it.
+    const onZoomRoute = !narrow && ZOOM_ROUTE.test(location.pathname);
+    if (onZoomRoute !== root.hasAttribute(ZOOM_ATTR)) {
+      if (onZoomRoute) root.setAttribute(ZOOM_ATTR, '');
+      else root.removeAttribute(ZOOM_ATTR);
+    }
 
     // Narrow: stand ALL the way down, search group home included — Photos' own narrow
     // bar needs it. The relocation budget is for Photos fighting us, not for the
     // operator resizing, so a deliberate stand-down hands it back.
-    if (narrowMq !== null && narrowMq.matches) {
+    if (narrow) {
       moveCount = 0;
       return standDown() || changed;
     }
@@ -1068,6 +1173,17 @@
       if (onGrid) root.setAttribute(GRID_ATTR, '');
       else root.removeAttribute(GRID_ATTR);
       changed = true;
+    }
+    // Mark the view shown under rule 1h's gate, so it keeps its zoom once hidden. A
+    // deliberate per-ELEMENT latch, unlike the root attributes: what it records is "this
+    // element was laid out zoomed", which stays true for as long as the element exists.
+    // See rule 1h for the scroll it protects. Four mains at most, so the query is cheap.
+    if (onZoomRoute && !root.hasAttribute(VIEWER_ATTR)) {
+      for (const main of document.querySelectorAll(ZOOMED_MAIN)) {
+        if (!main.hasAttribute(ZOOMED_ATTR) && main.getBoundingClientRect().width > 0) {
+          main.setAttribute(ZOOMED_ATTR, '');
+        }
+      }
     }
 
     const bar = q(SEL_BAR);
@@ -1305,6 +1421,10 @@
     root.removeAttribute(VIEWER_ATTR);
     root.removeAttribute(SUBPAGE_ATTR);
     root.removeAttribute(GRID_ATTR);
+    root.removeAttribute(ZOOM_ATTR);
+    for (const main of document.querySelectorAll('[' + ZOOMED_ATTR + ']')) {
+      main.removeAttribute(ZOOMED_ATTR);
+    }
     if (burger !== null) burger.remove();
     if (scrim !== null) scrim.remove();
     burger = null;
